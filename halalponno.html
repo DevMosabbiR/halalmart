@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> হালাল মার্ট </title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Serif+Bengali:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* সম্পূর্ণ অ্যাপের ফন্ট একই করার জন্য মাস্টার রুল */
+        body, table, input, select, textarea, button, span, div, p, h1, h2, h3 {
+            font-family: 'Inter', 'Noto Serif Bengali', serif !important;
+        }
+        
+        /* সংখ্যা ও টাকার সিম্বল পিওর এবং আধুনিক এলাইনমেন্ট রাখার সিএসএস */
+        .modern-num {
+            font-variant-numeric: tabular-nums;
+            font-weight: 500;
+        }
+        
+        /* ডেক্সটপ স্ক্রিনে লাইভ প্রিভিউ এ৪ সাইজ অনুপাত মেইনটেইন */
+        .preview-container-box {
+            width: 100%;
+            max-width: 800px;
+            background: white !important;
+            color: #1e293b !important;
+            position: relative;
+            box-sizing: border-box;
+        }
+
+        #printDuplicateCopy {
+            display: none;
+        }
+
+        /* ডুয়াল কপি প্রিন্টিং এর মাস্টার লেআউট ফিক্স (১ পেজে ২টি মেমো লকড) */
+        @media print {
+            html, body {
+                height: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: white !important;
+                color: black !important;
+                overflow: hidden !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            @page {
+                size: A4 landscape;
+                margin: 0 !important;
+            }
+            .dual-print-layout {
+                display: flex !important;
+                flex-direction: row !important;
+                padding: 5mm !important;
+                gap: 6mm !important;
+                height: 100vh !important;
+                width: 100vw !important;
+                box-sizing: border-box !important;
+                page-break-inside: avoid !important;
+            }
+            .invoice-box {
+                width: 49% !important;
+                border: 1px dashed #94a3b8 !important;
+                padding: 16px !important;
+                height: 96% !important;
+                box-sizing: border-box !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+            }
+            #printDuplicateCopy {
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+            }
+            .preview-container-box {
+                width: 100% !important;
+                max-width: 100% !important;
+                box-shadow: none !important;
+                padding: 0 !important;
+            }
+        }
+        
+        /* লোগো ওয়াটারমার্ক */
+        .watermark-logo-container {
+            position: absolute;
+            top: 45%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(0deg);
+            width: 48%;
+            height: auto;
+            opacity: 0.04;
+            pointer-events: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 0;
+        }
+        .watermark-logo-container img {
+            width: 100%;
+            max-width: 240px;
+            object-fit: contain;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between">
+
+    <div class="max-w-[1600px] w-full mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 mb-auto">
+        
+        <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl space-y-4 no-print">
+            
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3 gap-3">
+                <h1 class="text-sm font-bold text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-400"> এ আর এগ্রো এন্ড হ্যাচারী ইনভয়েস জেনারেটর</h1>
+                
+                <div class="flex bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition bg-emerald-600 text-white" id="lblModeModeQt">
+                        <input type="radio" name="docMode" value="কোটেশন" checked onchange="switchDocumentMode('কোটেশন')" class="sr-only">
+                        📜 কোটেশন
+                    </label>
+                    <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 cursor-pointer transition" id="lblModeModeInv">
+                        <input type="radio" name="docMode" value="ইনভয়েস" onchange="switchDocumentMode('ইনভয়েস')" class="sr-only">
+                        📑 ইনভয়েস
+                    </label>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">কোম্পানি লোগো (PNG/JPG)</label>
+                    <input type="file" id="cfgLogo" accept="image/*" onchange="handleLogoUpload(this)" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-400 file:mr-2 file:py-0.5 file:px-1.5 file:rounded file:bg-slate-800 file:text-slate-200">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">ডকুমেন্টের ধরণ/টাইটেল</label>
+                    <input type="text" id="cfgDocType" value="অফিসিয়াল কোটেশন" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+                </div>
+            </div>
+
+            <div class="space-y-3 bg-gradient-to-br from-slate-950 to-slate-900 border border-emerald-500/30 rounded-xl p-4 shadow-xl">
+                <h2 class="text-xs font-bold text-emerald-400 flex items-center gap-2 uppercase tracking-wider">🏢 কাস্টমার তথ্য</h2>
+                <div class="space-y-2.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">গ্রাহকের নাম</label>
+                            <input type="text" id="custName" value="সম্মানিত গ্রাহক" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">গ্রাহকের মোবাইল নম্বর</label>
+                            <input type="text" id="custPhone" value="01712-345678" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">ডেলিভারি গন্তব্য/ ঠিকানা</label>
+                        <input type="text" id="custAddress" value="কোনও ঠিকানা নেই" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-3 bg-gradient-to-br from-slate-950 to-slate-900 border border-teal-500/30 rounded-xl p-4 shadow-xl">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-xs font-bold text-teal-400 flex items-center gap-2 uppercase tracking-wider">🛍️ পণ্যের বিবরণ ও মূল্য তালিকা</h2>
+                    <button onclick="addProductRow()" class="px-2.5 py-1 bg-teal-600 hover:bg-teal-500 text-white text-[11px] rounded flex items-center gap-1 transition font-bold shadow">➕ আরও নতুন পণ্য যোগ করুন</button>
+                </div>
+                <div id="inputItemsContainer" class="space-y-2.5">
+                    </div>
+            </div>
+
+            <div class="space-y-3.5">
+                <h2 class="text-xs font-bold text-slate-400 flex items-center gap-2 uppercase tracking-wider">⚙️ গ্লোবাল প্যারামিটার কনফিগারেশন</h2>
+                
+                <div class="bg-slate-950 p-3 border border-slate-800 rounded-xl space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs text-slate-300">🚚 কুরিয়ার/প্যাকেজিং চার্জ ফিক্সড করুন</span>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="fixedShippingToggle" onchange="toggleShippingCalculation()" class="sr-only peer">
+                            <div class="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-400 after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600 peer-checked:after:bg-white"></div>
+                        </label>
+                    </div>
+                    <div id="manualShippingZone" class="grid grid-cols-2 gap-3 hidden border-t border-slate-900 pt-2">
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-1">কাস্টম কুরিয়ার চার্জ (৳)</label>
+                            <input type="number" id="manualCourierCost" value="0" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs focus:outline-none text-white">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-1">কাস্টম প্যাকেজিং চার্জ (৳)</label>
+                            <input type="number" id="manualPackageCost" value="0" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs focus:outline-none text-white">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">ডিসকাউন্ট (৳ বা %)</label>
+                        <div class="flex rounded-lg bg-slate-950 border border-slate-800 overflow-hidden focus-within:border-emerald-500">
+                            <input type="number" id="cfgDiscount" value="0" class="w-full bg-transparent px-2.5 py-1 text-xs text-white focus:outline-none">
+                            <select id="discountType" class="bg-slate-900 text-xs px-1 text-slate-300 focus:outline-none">
+                                <option value="flat">৳</option>
+                                <option value="percent">%</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">ভ্যাট / ট্যাক্স (% বা ৳)</label>
+                        <div class="flex rounded-lg bg-slate-950 border border-slate-800 overflow-hidden focus-within:border-emerald-500">
+                            <input type="number" id="cfgTax" value="0" class="w-full bg-transparent px-2.5 py-1 text-xs text-white focus:outline-none">
+                            <select id="taxType" class="bg-slate-900 text-xs px-1 text-slate-300 focus:outline-none">
+                                <option value="percent">%</option>
+                                <option value="flat">৳</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-950 p-3 border border-slate-800 rounded-xl space-y-2.5">
+                    <label class="block text-[11px] text-slate-300 font-medium">🔒 অগ্রিম বুকিং মানি পরিবর্তন করুন</label>
+                    
+                    <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-[10px] text-slate-400 bg-slate-900 p-2 rounded-lg border border-slate-800">
+                        <label class="flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" id="includeCourierInAdvance" checked class="rounded border-slate-700 bg-slate-950 text-emerald-600 focus:ring-0">
+                            ➕ কুরিয়ার চার্জ যুক্ত করুন
+                        </label>
+                        <label class="flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" id="includePackageInAdvance" checked class="rounded border-slate-700 bg-slate-950 text-emerald-600 focus:ring-0">
+                            ➕ প্যাকেজিং খরচ যুক্ত করুন
+                        </label>
+                    </div>
+
+                    <div class="flex rounded-lg bg-slate-900 border border-slate-800 overflow-hidden focus-within:border-emerald-500">
+                        <input type="number" id="manualAdvanceCost" value="0" class="w-full bg-transparent px-2.5 py-1.5 text-xs text-white focus:outline-none">
+                        <select id="advanceType" class="bg-slate-800 text-xs px-2 text-slate-200 focus:outline-none">
+                            <option value="flat">৳ ফিক্সড</option>
+                            <option value="percent">% পার্সেন্ট</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pt-1">
+                <button onclick="generateAndPublishDocument()" class="w-full py-3 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl text-xs sm:text-sm transition shadow-2xl flex items-center justify-center gap-2 tracking-wide">⚙️ ইনভয়েস/কোটেশন তৈরী করুন</button>
+            </div>
+
+            <div id="actionButtonsZone" class="hidden space-y-2.5 pt-3 border-t border-slate-800 transition-all duration-300">
+                <div class="grid grid-cols-2 gap-3">
+                    <button onclick="exportToJPG()" class="flex items-center justify-center gap-1.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-semibold py-2.5 px-3 rounded-xl text-xs transition shadow-lg">📥 ডাউনলোড JPG</button>
+                    <button onclick="exportToPDF()" class="flex items-center justify-center gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold py-2.5 px-3 rounded-xl text-xs transition shadow-lg">📄 ডাউনলোড PDF</button>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <button onclick="copyToClipboardText()" class="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2.5 px-3 rounded-xl text-xs transition">📋 টেক্সট কপি করুন</button>
+                    <button onclick="window.print()" class="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2.5 px-3 rounded-xl text-xs transition">🖨️ প্রিন্ট করুন</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-7 flex flex-col items-center overflow-x-auto w-full">
+            
+            <div id="exportPrintCaptureZone" class="preview-container-box shadow-2xl p-6 md:p-8 flex flex-col justify-between border border-slate-200 rounded-2xl min-h-[1060px]">
+                
+                <div class="watermark-logo-container">
+                    <img id="viewWatermarkLogo" src="" alt="Watermark" class="hidden">
+                </div>
+
+                <div id="dualPrintWrapper" class="dual-print-layout h-full flex flex-col justify-between z-10 relative">
+                    
+                    <div class="invoice-box flex flex-col justify-between h-full space-y-5">
+                        
+                        <div class="space-y-4 flex-get-top">
+                            <div class="flex justify-between items-start">
+                                <div class="flex items-center gap-3">
+                                    <img id="viewLogo" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 24 24' fill='none' stroke='%2310b981' stroke-width='2'><path d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/></svg>" alt="Logo" class="w-12 h-12 object-contain rounded-md">
+                                    <div>
+                                        <h2 id="viewBrandName" class="text-base md:text-lg font-bold text-slate-900 leading-tight">কোম্পানির নাম</h2>
+                                        <p id="viewAddress" class="text-[11px] md:text-xs text-slate-500">ঠিকানা লোড হচ্ছে...</p>
+                                        <p id="viewPhone" class="text-[11px] md:text-xs text-slate-500 font-semibold">মোবাইলঃ </p>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <div class="flex flex-col items-end">
+                                        <span id="viewSubDocType" class="text-base font-bold text-slate-800 tracking-wide">অফিসিয়াল কোটেশন</span>
+                                        <span id="viewSecurityCode" class="text-xs md:text-sm font-bold text-emerald-600 font-mono tracking-wider mt-0.5">-</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-400 mt-1">তারিখ: <span id="viewDate" class="text-slate-600 font-semibold font-mono">-</span></p>
+                                </div>
+                            </div>
+
+                            <div class="bg-slate-50 rounded-xl p-3 grid grid-cols-2 gap-2 text-[11px] md:text-xs">
+                                <div class="space-y-0.5">
+                                    <span class="text-[9px] md:text-[10px] text-slate-400 block uppercase font-bold tracking-wide">গ্রাহকের বিবরণ</span>
+                                    <div class="font-bold text-slate-800"><span id="viewCustName">-</span></div>
+                                    <div class="text-slate-500">মোবাইল: <span id="viewCustPhone" class="font-mono font-semibold">-</span></div>
+                                </div>
+                                <div class="text-right flex flex-col justify-between">
+                                    <span class="text-[9px] md:text-[10px] text-slate-400 block uppercase font-bold tracking-wide">ডেলিভারি স্থান</span>
+                                    <span id="viewCustAddress" class="font-bold text-slate-700 block">-</span>
+                                </div>
+                            </div>
+
+                            <div class="overflow-hidden pt-2">
+                                <table class="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr class="border-b-2 border-slate-200 text-[11px] md:text-xs font-bold uppercase text-slate-400">
+                                            <th class="py-2">পণ্যের বিবরণ</th>
+                                            <th class="py-2 text-center">পরিমাণ</th>
+                                            <th class="py-2 text-right">একক মূল্য</th>
+                                            <th class="py-2 text-right">মোট মূল্য</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="viewTableBody" class="divide-y divide-slate-100 text-[11px] md:text-xs text-slate-700">
+                                        <tr><td colspan="4" class="py-6 text-center text-slate-400 italic font-medium">তথ্য পূরণ করে "ইনভয়েস/কোটেশন তৈরী করুন" বাটনে ক্লিক করুন...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="space-y-4 flex-1 flex flex-col justify-end">
+                            
+                            <div class="flex justify-end">
+                                <div class="w-64 space-y-1 text-[11px] md:text-xs">
+                                    <div class="flex justify-between text-slate-500">
+                                        <span>পণ্যের সাব-টোটাল:</span>
+                                        <span id="valSubtotal" class="modern-num text-slate-700">৳0.00</span>
+                                    </div>
+                                    <div id="rowTax" class="flex justify-between text-slate-500">
+                                        <span>ভ্যাট / ট্যাক্স:</span>
+                                        <span id="valTax" class="modern-num text-slate-700">৳0.00</span>
+                                    </div>
+                                    <div id="rowDiscount" class="flex justify-between text-slate-500">
+                                        <span>ডিসকাউন্ট:</span>
+                                        <span id="valDiscount" class="modern-num text-slate-700">৳0.00</span>
+                                    </div>
+                                    <div class="flex justify-between text-slate-500">
+                                        <span>প্যাকেজিং খরচ:</span>
+                                        <span id="valPackage" class="modern-num text-slate-700">৳0.00</span>
+                                    </div>
+                                    <div class="flex justify-between text-slate-500 pb-0.5">
+                                        <span>কুরিয়ার চার্জ:</span>
+                                        <span id="valCourier" class="modern-num text-slate-700">৳0.00</span>
+                                    </div>
+                                    <div class="flex justify-between text-slate-900 font-bold border-t border-slate-100 pt-1 text-xs md:text-sm">
+                                        <span>সর্বমোট বিল:</span>
+                                        <span id="valTotal" class="modern-num text-slate-900">৳0.00</span>
+                                    </div>
+                                    <div class="flex justify-between text-emerald-700 font-bold text-xs md:text-sm">
+                                        <span>অগ্রিম বুকিং মানি:</span>
+                                        <span id="valAdvance" class="modern-num text-emerald-700">৳0.00</span>
+                                    </div>
+                                    <div class="flex justify-between text-amber-700 font-bold text-xs md:text-sm">
+                                        <span>ক্যাশ অন ডেলিভারি:</span>
+                                        <span id="valCod" class="modern-num text-amber-700">৳0.00</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-4 border-t border-slate-100 pt-2 text-[10px] md:text-[11px] leading-relaxed text-slate-500">
+                                <div>
+                                    <span class="font-bold text-slate-800 block mb-0.5">💳 পেমেন্ট গেটওয়েঃ</span>
+                                    <ul id="viewPaymentInfo" class="space-y-0.5 font-medium"></ul>
+                                </div>
+                                <div>
+                                    <span class="font-bold text-slate-800 block mb-0.5">📌 বিশেষ দ্রষ্টব্যঃ</span>
+                                    <p id="viewNotes" class="font-medium"></p>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div> <div id="printDuplicateCopy" class="invoice-box flex flex-col justify-between h-full space-y-5"></div>
+
+                </div>
+                
+            </div>
+        </div>
+    </div>
+
+    <div id="toastNotification" class="fixed bottom-12 right-5 bg-slate-900 border border-emerald-500 text-emerald-400 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-2xl transition-opacity duration-300 opacity-0 pointer-events-none no-print z-50">
+        সফল হয়েছে!
+    </div>
+
+    <footer class="w-full bg-slate-900 border-t border-slate-800 text-center py-4 px-4 flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-slate-400 no-print font-medium">
+        <span>অনুরূপ প্রফেশনাল অ্যাপ্লিকেশন তৈরি করতে যোগাযোগ করুন: Dev.MosabbiR</span>
+        <a href="https://wa.me/8801797794072" target="_blank" class="inline-flex items-center gap-2 px-4 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-full transition-all duration-300 shadow-lg hover:scale-105 active:scale-95 group">
+            <svg class="w-4 h-4 fill-current text-white animate-pulse" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397 0 12.008 0c3.202.001 6.212 1.249 8.477 3.514 2.266 2.265 3.51 5.272 3.51 8.474-.004 6.657-5.34 12.004-11.95 12.004-.001 0 0 0 0 0-2.003-.001-3.975-.511-5.727-1.483L0 24zm6.59-4.846c1.6.95 3.188 1.449 4.825 1.451 5.436 0 9.86-4.37 9.864-9.742.002-2.602-1.01-5.05-2.85-6.891-1.839-1.84-4.288-2.854-6.892-2.855-5.44 0-9.863 4.37-9.867 9.743-.001 1.706.469 3.374 1.357 4.849l-.994 3.635 3.757-.965zm10.307-3.414c-.269-.134-1.593-.786-1.839-.875-.246-.089-.425-.134-.604.134-.179.268-.693.875-.85 1.054-.156.179-.312.201-.581.067-.268-.134-1.134-.418-2.16-1.334-.798-.711-1.336-1.59-1.493-1.858-.156-.268-.017-.413.118-.547.121-.121.269-.314.403-.47.134-.157.179-.269.269-.448.089-.179.045-.335-.022-.469-.067-.134-.604-1.456-.827-1.993-.217-.522-.44-.452-.604-.46l-.516-.008c-.179 0-.47.067-.716.335-.246.268-.94.919-.94 2.243s.961 2.597 1.096 2.776c.134.179 1.892 2.889 4.584 4.053.64.277 1.139.442 1.53.566.643.204 1.228.175 1.691.106.516-.077 1.593-.651 1.817-1.279.224-.628.224-1.166.157-1.279-.067-.113-.246-.179-.516-.313z"/>
+            </svg>
+            <span class="font-mono tracking-wider">01797794072</span>
+        </a>
+    </footer>
+
+    <script>
+        const CORE_BUSINESS_CONFIG = {
+            name: "হালাল মার্ট",
+            address: "শেড নং-১৫, আড়ৎ নং-১/১৭, হযরত শাহ্ আলী মাজার উত্তর মার্কেট, দিয়াবাড়ি, বেড়িবাঁধ রোড, মিরপুর-০১",
+            phone: "মোবাইল: 01945235156",
+            currency: "৳",
+            paymentHTML: `
+                <li><strong>বিকাশ/নগদ/ রকেট (পার্সোনাল):</strong> 01945235156</li>
+                <li><strong>বিকাশ (মার্চেন্ট):</strong> 01945235156 (Payment)</li>
+            `,
+            notesText: "প্যাকেজিং ও কুরিয়ার চার্জ অগ্রিম প্রদান সাপেক্ষে কুরিয়ার কন্ডিশনে ক্যাশ অন ডেলিভারিতে অর্ডার কনফার্ম করা হয়।"
+        };
+
+
+
+
+
+
+
+        // প্রতিটি পণ্যের জন্য আলাদা আলাদা ডেডিকেটেড মূল্যের ম্যাপ হাব
+        const PRODUCT_RATE_MAP = {
+  "আলু": 30,
+  "মিষ্টি আলু": 75,
+  "পেঁয়াজ": 60,
+  "রসুন": 180,
+  "আদা": 170,
+  "টমেটো": 180,
+  "বেগুন": 80,
+  "শসা": 75,
+  "কাঁচামরিচ": 220,
+  "ঢেঁড়স": 160,
+  "লাউ": 90,
+  "মিষ্টি কুমড়া": 55,
+  "চাল কুমড়া": 45,
+  "ঝিঙা": 100,
+  "চিচিঙ্গা": 90,
+  "ধুন্দুল": 80,
+  "করলা": 135,
+  "উচ্ছে": 125,
+  "পটল": 80,
+  "কাঁকরোল": 100,
+  "বরবটি": 250,
+  "শিম": 220,
+  "সিম": 220,
+  "মটরশুঁটি": 90,
+  "ফুলকপি": 110,
+  "বাঁধাকপি": 90,
+  "ওলকপি": 45,
+  "গাজর": 90,
+  "মুলা": 65,
+  "শালগম": 80,
+  "বিট": 200,
+  "কচু": 90,
+  "মুখিকচু": 80,
+  "কচুর লতি": 100,
+  "কচুর শাক": 60,
+  "কাঁচা পেঁপে": 35,
+  "কাঁচা কলা": 60,
+  "কাঁঠালের বিচি": 180,
+  "লাল শাক": 40,
+  "পালং শাক": 50,
+  "পুঁই শাক": 40,
+  "কলমি শাক": 30,
+  "ডাটা শাক": 60,
+  "লাউ শাক": 35,
+  "কুমড়া শাক": 35,
+  "সরিষা শাক": 45,
+  "মুলা শাক": 30,
+  "ধনেপাতা": 220,
+  "পুদিনা পাতা": 300,
+  "কারিপাতা": 180,
+  "লেটুস": 350,
+  "ক্যাপসিকাম (সবুজ/লাল/হলুদ)": 400,
+  "ব্রকলি": 280,
+  "মাশরুম": 350,
+  "থাই বেগুন": 180,
+  "চাইনিজ বাঁধাকপি": 140,
+  "বেবি কর্ন": 125,
+  "অ্যাসপারাগাস (সীমিত)": 650,
+  "সজনে ডাঁটা": 180,
+  "সজনে পাতা": 120
+};
+
+
+
+
+
+
+
+
+        let currentDocMode = "কোটেশন";
+        let generatedUniqueCode = "";
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initStaticProfileData();
+            generateDocumentID();
+            loadSavedLogo();
+            loadSavedGlobalSettings(); // সংরক্ষিত সেটিংস রিফ্রেশে রিলোড হবে
+            
+            // প্রথম ১টি পণ্য তালিকায় স্বয়ংক্রিয়ভাবে লোড করা হলো
+            addProductRow(Object.keys(PRODUCT_RATE_MAP)[0], 1, PRODUCT_RATE_MAP[Object.keys(PRODUCT_RATE_MAP)[0]]);
+        });
+
+        function initStaticProfileData() {
+            document.getElementById('viewBrandName').innerText = CORE_BUSINESS_CONFIG.name;
+            document.getElementById('viewAddress').innerText = CORE_BUSINESS_CONFIG.address;
+            document.getElementById('viewPhone').innerText = "মোবাইলঃ " + CORE_BUSINESS_CONFIG.phone;
+            document.getElementById('viewPaymentInfo').innerHTML = CORE_BUSINESS_CONFIG.paymentHTML;
+            document.getElementById('viewNotes').innerText = CORE_BUSINESS_CONFIG.notesText;
+        }
+
+        function loadSavedLogo() {
+            const savedLogo = localStorage.getItem('ar_agro_cached_logo');
+            if(savedLogo) {
+                document.getElementById('viewLogo').src = savedLogo;
+                const wLogo = document.getElementById('viewWatermarkLogo');
+                wLogo.src = savedLogo;
+                wLogo.classList.remove('hidden');
+            }
+        }
+
+        // লোকাল স্টোরেজ থেকে ডাটা লোড করার মেকানিজম
+        function loadSavedGlobalSettings() {
+            if(localStorage.getItem('ar_agro_fixed_shipping') === 'true') {
+                document.getElementById('fixedShippingToggle').checked = true;
+                document.getElementById('manualShippingZone').classList.remove('hidden');
+            }
+            if(localStorage.getItem('ar_agro_courier_cost')) document.getElementById('manualCourierCost').value = localStorage.getItem('ar_agro_courier_cost');
+            if(localStorage.getItem('ar_agro_package_cost')) document.getElementById('manualPackageCost').value = localStorage.getItem('ar_agro_package_cost');
+            if(localStorage.getItem('ar_agro_discount')) document.getElementById('cfgDiscount').value = localStorage.getItem('ar_agro_discount');
+            if(localStorage.getItem('ar_agro_discount_type')) document.getElementById('discountType').value = localStorage.getItem('ar_agro_discount_type');
+            if(localStorage.getItem('ar_agro_tax')) document.getElementById('cfgTax').value = localStorage.getItem('ar_agro_tax');
+            if(localStorage.getItem('ar_agro_tax_type')) document.getElementById('taxType').value = localStorage.getItem('ar_agro_tax_type');
+            if(localStorage.getItem('ar_agro_advance_cost')) document.getElementById('manualAdvanceCost').value = localStorage.getItem('ar_agro_advance_cost');
+            if(localStorage.getItem('ar_agro_advance_type')) document.getElementById('advanceType').value = localStorage.getItem('ar_agro_advance_type');
+            
+            if(localStorage.getItem('ar_agro_adv_inc_courier') === 'false') document.getElementById('includeCourierInAdvance').checked = false;
+            if(localStorage.getItem('ar_agro_adv_inc_package') === 'false') document.getElementById('includePackageInAdvance').checked = false;
+        }
+
+        function switchDocumentMode(mode) {
+            currentDocMode = mode;
+            const btnQt = document.getElementById('lblModeModeQt');
+            const btnInv = document.getElementById('lblModeModeInv');
+            const cfgTypeInput = document.getElementById('cfgDocType');
+            
+            if(mode === 'কোটেশন') {
+                btnQt.className = "flex items-center gap-1.5 px-2.5 py-1 bg-emerald-600 rounded-lg text-[11px] font-semibold cursor-pointer transition text-white";
+                btnInv.className = "flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 cursor-pointer transition";
+                cfgTypeInput.value = "অফিসিয়াল কোটেশন";
+            } else {
+                btnInv.className = "flex items-center gap-1.5 px-2.5 py-1 bg-emerald-600 rounded-lg text-[11px] font-semibold cursor-pointer transition text-white";
+                btnQt.className = "flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 cursor-pointer transition";
+                cfgTypeInput.value = "অফিসিয়াল ইনভয়েস";
+            }
+            generateDocumentID();
+        }
+
+        function handleLogoUpload(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const base64Data = e.target.result;
+                    localStorage.setItem('ar_agro_cached_logo', base64Data);
+                    document.getElementById('viewLogo').src = base64Data;
+                    const wLogo = document.getElementById('viewWatermarkLogo');
+                    wLogo.src = base64Data;
+                    wLogo.classList.remove('hidden');
+                    showToast("লোগো চিরস্থায়ীভাবে ডাটাবেজে সেভ হয়েছে।");
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        function generateDocumentID() {
+            const randId = Math.floor(1000 + Math.random() * 9000);
+            const prefix = (currentDocMode === "কোটেশন") ? "QT" : "INV";
+            generatedUniqueCode = `halal-mart-${prefix}-${randId}`;
+            
+            document.getElementById('viewSecurityCode').innerText = generatedUniqueCode;
+            const today = new Date();
+            document.getElementById('viewDate').innerText = today.getDate() + '/' + (today.getMonth() + 1) + '/' + today.getFullYear();
+        }
+
+        function addProductRow(selectedProd = "", qty = 1, rate = null) {
+            const container = document.getElementById('inputItemsContainer');
+            const rowId = 'row_' + Date.now() + '_' + Math.floor(Math.random() * 100);
+
+            const products = Object.keys(PRODUCT_RATE_MAP);
+            if(!selectedProd) selectedProd = products[0];
+            if(rate === null) rate = PRODUCT_RATE_MAP[selectedProd] || 25;
+
+            let dropdownOptions = products.map(p => `<option value="${p}" ${p === selectedProd ? 'selected' : ''}>${p}</option>`).join('');
+            dropdownOptions += `<option value="custom">+ লিস্টের বাইরে অন্য পণের নাম লিখুন</option>`;
+
+            const rowHtml = `
+                <div id="${rowId}" class="flex flex-col gap-2 p-2.5 bg-slate-950 border border-slate-800 rounded-xl product-input-row transition hover:border-slate-700">
+                    <div class="flex items-center gap-2">
+                        <select onchange="syncProductDefaultRate(this)" class="prod-select flex-1 bg-slate-900 border border-slate-800 text-xs rounded-lg px-2 py-1 text-slate-200 focus:outline-none">
+                            ${dropdownOptions}
+                        </select>
+                        <button onclick="removeProductRow('${rowId}')" class="text-xs bg-slate-900 hover:bg-rose-950 text-rose-500 border border-slate-800 hover:border-rose-900 px-2.5 py-1 transition rounded-lg">ডিলিট</button>
+                    </div>
+                    <input type="text" placeholder="পণ্যের নাম লিখুন..." class="prod-custom-name hidden w-full bg-slate-900 border border-slate-800 text-xs rounded-lg px-2 py-1 text-slate-200 focus:outline-none">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="flex items-center gap-1.5 bg-slate-900 px-2 py-0.5 rounded-lg border border-slate-800">
+                            <span class="text-[10px] text-slate-500 font-bold">QTY:</span>
+                            <input type="number" class="prod-qty w-full bg-transparent text-xs text-center text-slate-200 focus:outline-none" value="${qty}">
+                        </div>
+                        <div class="flex items-center gap-1.5 bg-slate-900 px-2 py-0.5 rounded-lg border border-slate-800">
+                            <span class="text-[10px] text-slate-500 font-bold">RATE:</span>
+                            <input type="number" class="prod-rate w-full bg-transparent text-xs text-center text-slate-200 focus:outline-none" value="${rate}">
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.insertAdjacentHTML('beforeend', rowHtml);
+        }
+
+        function syncProductDefaultRate(selectElement) {
+            const parent = selectElement.closest('.product-input-row');
+            const customInput = parent.querySelector('.prod-custom-name');
+            const rateInput = parent.querySelector('.prod-rate');
+            
+            if (selectElement.value === 'custom') {
+                customInput.classList.remove('hidden');
+                rateInput.value = 25; 
+            } else {
+                customInput.classList.add('hidden');
+                rateInput.value = PRODUCT_RATE_MAP[selectElement.value] || 25;
+            }
+        }
+
+        function removeProductRow(id) {
+            const rows = document.querySelectorAll('.product-input-row');
+            if (rows.length <= 1) {
+                showToast("⚠️ সর্বনিম্ন একটি পণ্য অবশ্যই তালিকায় থাকতে হবে!");
+                return;
+            }
+            document.getElementById(id).remove();
+        }
+
+        function computeSlabPackagingCost(totalQty) {
+            if (totalQty <= 0) return 0;
+            if (totalQty <= 10) return 15;
+            if (totalQty <= 20) return 25;
+            if (totalQty <= 30) return 40;
+            if (totalQty <= 50) return 60;
+            if (totalQty <= 100) return 100;
+            return 100 + (Math.ceil((totalQty - 100) / 50) * 40);
+        }
+
+        function computeSlabCourierCost(totalQty) {
+            if (totalQty <= 0) return 0;
+            if (totalQty <= 30) return 115;
+            if (totalQty <= 50) return 135;
+            if (totalQty <= 70) return 155;
+            if (totalQty <= 120) return 175;
+            return 175 + (Math.ceil((totalQty - 120) / 100) * 50);
+        }
+
+        function toggleShippingCalculation() {
+            const isFixed = document.getElementById('fixedShippingToggle').checked;
+            document.getElementById('manualShippingZone').classList.toggle('hidden', !isFixed);
+        }
+
+        function generateAndPublishDocument() {
+            // ১. কন্ট্রোল প্যানেলের ডেটা লোকাল স্টোরেজে স্থায়ীভাবে জমা করা হচ্ছে
+            localStorage.setItem('ar_agro_fixed_shipping', document.getElementById('fixedShippingToggle').checked);
+            localStorage.setItem('ar_agro_courier_cost', document.getElementById('manualCourierCost').value);
+            localStorage.setItem('ar_agro_package_cost', document.getElementById('manualPackageCost').value);
+            localStorage.setItem('ar_agro_discount', document.getElementById('cfgDiscount').value);
+            localStorage.setItem('ar_agro_discount_type', document.getElementById('discountType').value);
+            localStorage.setItem('ar_agro_tax', document.getElementById('cfgTax').value);
+            localStorage.setItem('ar_agro_tax_type', document.getElementById('taxType').value);
+            localStorage.setItem('ar_agro_advance_cost', document.getElementById('manualAdvanceCost').value);
+            localStorage.setItem('ar_agro_advance_type', document.getElementById('advanceType').value);
+            localStorage.setItem('ar_agro_adv_inc_courier', document.getElementById('includeCourierInAdvance').checked);
+            localStorage.setItem('ar_agro_adv_inc_package', document.getElementById('includePackageInAdvance').checked);
+
+            // ২. কাস্টমার ডাটা প্রিভিউতে পুশ
+            document.getElementById('viewCustName').innerText = document.getElementById('custName').value || "-";
+            document.getElementById('viewCustPhone').innerText = document.getElementById('custPhone').value || "-";
+            document.getElementById('viewCustAddress').innerText = document.getElementById('custAddress').value || "-";
+            document.getElementById('viewSubDocType').innerText = document.getElementById('cfgDocType').value || "";
+
+            // ৩. প্রডাক্ট টেবিল প্রসেসিং
+            const rows = document.querySelectorAll('.product-input-row');
+            let subtotal = 0;
+            let totalQuantity = 0;
+
+            const previewTableBody = document.getElementById('viewTableBody');
+            previewTableBody.innerHTML = '';
+
+            rows.forEach(row => {
+                const selectEl = row.querySelector('.prod-select');
+                let prodName = selectEl.value === 'custom' ? row.querySelector('.prod-custom-name').value : selectEl.value;
+                prodName = prodName || "কাস্টম পণ্য";
+
+                const qty = parseInt(row.querySelector('.prod-qty').value) || 0;
+                const rate = parseFloat(row.querySelector('.prod-rate').value) || 0;
+                const lineTotal = qty * rate;
+
+                subtotal += lineTotal;
+                totalQuantity += qty;
+
+                if(qty > 0) {
+                    const tr = `
+                        <tr class="border-b border-slate-100">
+                            <td class="py-2.5 font-semibold text-slate-800">${prodName}</td>
+                            <td class="py-2.5 text-center modern-num font-bold">${qty}</td>
+                            <td class="py-2.5 text-right modern-num">${CORE_BUSINESS_CONFIG.currency}${rate.toFixed(2)}</td>
+                            <td class="py-2.5 text-right font-bold text-slate-900 modern-num">${CORE_BUSINESS_CONFIG.currency}${lineTotal.toFixed(2)}</td>
+                        </tr>
+                    `;
+                    previewTableBody.insertAdjacentHTML('beforeend', tr);
+                }
+            });
+
+            // ৪. কুরিয়ার ও শিপিং স্লাব মেলাবার মেকানিজম
+            let packagingCost = 0;
+            let courierCost = 0;
+            if (document.getElementById('fixedShippingToggle').checked) {
+                courierCost = parseFloat(document.getElementById('manualCourierCost').value) || 0;
+                packagingCost = parseFloat(document.getElementById('manualPackageCost').value) || 0;
+            } else {
+                packagingCost = computeSlabPackagingCost(totalQuantity);
+                courierCost = computeSlabCourierCost(totalQuantity);
+            }
+
+            const taxValue = parseFloat(document.getElementById('cfgTax').value) || 0;
+            const taxType = document.getElementById('taxType').value;
+            let taxAmount = (taxType === 'percent') ? (subtotal * taxValue) / 100 : taxValue;
+
+            const discValue = parseFloat(document.getElementById('cfgDiscount').value) || 0;
+            const discType = document.getElementById('discountType').value;
+            let discountAmount = (discType === 'percent') ? (subtotal * discValue) / 100 : discValue;
+
+            const grandTotal = (subtotal + packagingCost + courierCost + taxAmount) - discountAmount;
+            
+            // ৫. উন্নত অগ্রিম বুকিং চয়েসবক্স ভিত্তিক হিসাব
+            const advanceValue = parseFloat(document.getElementById('manualAdvanceCost').value) || 0;
+            const advanceType = document.getElementById('advanceType').value;
+            
+            let baseAdvance = 0;
+            if(advanceType === 'percent') {
+                baseAdvance = (subtotal * advanceValue) / 100;
+            } else {
+                baseAdvance = advanceValue;
+            }
+
+            if(document.getElementById('includeCourierInAdvance').checked) {
+                baseAdvance += courierCost;
+            }
+            if(document.getElementById('includePackageInAdvance').checked) {
+                baseAdvance += packagingCost;
+            }
+
+            const cashOnDelivery = grandTotal - baseAdvance;
+
+            // ৬. ভিউপোর্টে ফাইনাল মান রেন্ডার
+            const curr = CORE_BUSINESS_CONFIG.currency;
+            document.getElementById('valSubtotal').innerText = curr + subtotal.toFixed(1);
+            document.getElementById('valTax').innerText = curr + taxAmount.toFixed(1);
+            document.getElementById('valDiscount').innerText = curr + discountAmount.toFixed(1);
+            document.getElementById('valPackage').innerText = curr + packagingCost.toFixed(1);
+            document.getElementById('valCourier').innerText = curr + courierCost.toFixed(1);
+            document.getElementById('valTotal').innerText = curr + grandTotal.toFixed(1);
+            document.getElementById('valAdvance').innerText = curr + baseAdvance.toFixed(1);
+            document.getElementById('valCod').innerText = curr + cashOnDelivery.toFixed(1);
+
+            // ২য় ডুপ্লিকেট ক্লোন মেমো মেকিং
+            document.getElementById('printDuplicateCopy').innerHTML = document.querySelector('.invoice-box').innerHTML;
+
+            // অ্যাকশন বাটন অন করা
+            document.getElementById('actionButtonsZone').classList.remove('hidden');
+            showToast("📊 ডাটা স্থায়ী স্টোরেজে সেভ হয়েছে এবং প্রিভিউ আপডেট হয়েছে।");
+        }
+
+        // ডাউনলোড বটম অ্যালাইন এবং চ্যাপ্টা আকৃতির মাস্টার ফিক্স ইঞ্জিন
+        function executeVirtualA4Capture(canvasCallback) {
+            const virtualContainer = document.createElement('div');
+            virtualContainer.style.position = 'absolute';
+            virtualContainer.style.top = '-9999px';
+            virtualContainer.style.left = '-9999px';
+            virtualContainer.style.width = '794px';  
+            virtualContainer.style.height = '1123px'; 
+            virtualContainer.style.background = 'white';
+            virtualContainer.style.color = '#1e293b';
+            virtualContainer.style.boxSizing = 'border-box';
+            virtualContainer.style.padding = '40px';
+            
+            // Flexbox লেআউট দ্বারা কন্টেন্ট ও ফুটনোটের বটম অ্যালাইনমেন্ট শতভাগ নিশ্চিতকরণ
+            virtualContainer.style.display = 'flex';
+            virtualContainer.style.flexDirection = 'column';
+            virtualContainer.style.justifyContent = 'space-between';
+            
+            virtualContainer.innerHTML = document.querySelector('.invoice-box').innerHTML;
+            document.body.appendChild(virtualContainer);
+
+            // জলছাপ ব্যাকগ্রাউন্ড ম্যাচিং
+            const cachedLogo = localStorage.getItem('ar_agro_cached_logo');
+            if(cachedLogo) {
+                const vWatermark = document.createElement('div');
+                vWatermark.className = "watermark-logo-container";
+                vWatermark.innerHTML = `<img src="${cachedLogo}" style="width:100%; max-width:240px; opacity:0.04;">`;
+                virtualContainer.appendChild(vWatermark);
+            }
+
+            setTimeout(() => {
+                html2canvas(virtualContainer, {
+                    scale: 2.5, 
+                    useCORS: true,
+                    backgroundColor: "#ffffff",
+                    width: 794,
+                    height: 1123
+                }).then(canvas => {
+                    canvasCallback(canvas);
+                    document.body.removeChild(virtualContainer); 
+                });
+            }, 80);
+        }
+
+        function exportToJPG() {
+            showToast("A4 স্ট্যান্ডার্ড রেজোলিউশনে JPG তৈরি হচ্ছে...");
+            executeVirtualA4Capture((canvas) => {
+                const link = document.createElement('a');
+                link.download = `${generatedUniqueCode}_Memo.jpg`;
+                link.href = canvas.toDataURL('image/jpeg', 0.98);
+                link.click();
+                showToast("JPG মেমো ডাউনলোড সফল হয়েছে।");
+            });
+        }
+
+        function exportToPDF() {
+            showToast("A4 স্ট্যান্ডার্ড রেজোলিউশনে PDF তৈরি হচ্ছে...");
+            executeVirtualA4Capture((canvas) => {
+                const imgData = canvas.toDataURL('image/jpeg', 1.0);
+                const pdf = new jspdf.jsPDF('p', 'mm', 'a4');
+                pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+                pdf.save(`${generatedUniqueCode}_Memo.pdf`);
+                showToast("PDF মেমো ডাউনলোড সফল হয়েছে।");
+            });
+        }
+
+        function copyToClipboardText() {
+            const cName = document.getElementById('custName').value;
+            const cPhone = document.getElementById('custPhone').value;
+            const cDest = document.getElementById('custAddress').value;
+            
+            let text = `📝 *${currentDocMode} - ${CORE_BUSINESS_CONFIG.name}*\n`;
+            text += `নম্বর: *${generatedUniqueCode}* | তারিখ: ${document.getElementById('viewDate').innerText}\n`;
+            text += `---------------------------\n`;
+            text += `👤 গ্রাহক: *${cName}*\n📞 মোবাইল: ${cPhone}\n📍 ঠিকানা: ${cDest}\n`;
+            text += `---------------------------\n`;
+
+            document.querySelectorAll('.product-input-row').forEach((row, idx) => {
+                const selectEl = row.querySelector('.prod-select');
+                let name = selectEl.value === 'custom' ? row.querySelector('.prod-custom-name').value : selectEl.value;
+                const qty = row.querySelector('.prod-qty').value;
+                if(qty > 0) text += `${idx + 1}. ${name} - ${qty} পিছ\n`;
+            });
+
+            text += `---------------------------\n`;
+            text += `পণ্যের সাব-টোটাল: ${document.getElementById('valSubtotal').innerText}\n`;
+            text += `ভ্যাট / ট্যাক্স: ${document.getElementById('valTax').innerText}\n`;
+            text += `ডিসকাউন্ট: ${document.getElementById('valDiscount').innerText}\n`;
+            text += `প্যাকেজিং খরচ: ${document.getElementById('valPackage').innerText}\n`;
+            text += `কুরিয়ার চার্জ: ${document.getElementById('valCourier').innerText}\n`;
+            text += `💰 সর্বমোট বিল: *${document.getElementById('valTotal').innerText}*\n`;
+            text += `🟢 অগ্রিম বুকিং মানি: *${document.getElementById('valAdvance').innerText}*\n`;
+            text += `🟠 ক্যাশ অন ডেলিভারি: *${document.getElementById('valCod').innerText}*\n`;
+            text += `---------------------------\n`;
+            text += `📌 *শর্তাবলী ও নোটঃ* \n`;
+            text += CORE_BUSINESS_CONFIG.notesText;
+
+            navigator.clipboard.writeText(text).then(() => {
+                showToast("হোয়াটসঅ্যাপ টেক্সট সফলভাবে কপি হয়েছে!");
+            });
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toastNotification');
+            toast.innerText = msg;
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            toast.classList.add('opacity-100');
+            setTimeout(() => {
+                toast.classList.remove('opacity-100');
+                toast.classList.add('opacity-0', 'pointer-events-none');
+            }, 3000);
+        }
+    </script>
+	
+	
+	<script>
+    function applyStrictSecurity(targetDoc) {
+        // ১. মাউসের রাইট-ক্লিক লক (Disable Right Click)
+        targetDoc.addEventListener("contextmenu", function(e) {
+            e.preventDefault();
+            return false;
+        }, { capture: true });
+
+        // ২. কিবোর্ডের গুরুত্বপূর্ণ শর্টকাট লক (Disable F12, Ctrl+Shift+I, Ctrl+Shift+J, Ctrl+U)
+        targetDoc.addEventListener("keydown", function(e) {
+            // F12 key
+            if (e.keyCode === 123) {
+                e.preventDefault();
+                return false;
+            }
+            // Ctrl + Shift + I (Inspect) অথবা Ctrl + Shift + J (Console) অথবা Ctrl + Shift + C (Element Selector)
+            if (e.ctrlKey && e.shiftKey && (e.keyCode === 73 || e.keyCode === 74 || e.keyCode === 67)) {
+                e.preventDefault();
+                return false;
+            }
+            // Ctrl + U (View Source)
+            if (e.ctrlKey && e.keyCode === 85) {
+                e.preventDefault();
+                return false;
+            }
+            // Ctrl + S (Save Page) - ঐচ্ছিক নিরাপত্তা
+            if (e.ctrlKey && e.keyCode === 83) {
+                e.preventDefault();
+                return false;
+            }
+        }, { capture: true });
+    }
+
+    // মূল ডকুমেন্ট বা মেইন পেজে সিকিউরিটি অ্যাপ্লাই করুন
+    applyStrictSecurity(document);
+
+    // আইফ্রেম (Iframe) থাকলে তার ভেতরেও স্বয়ংক্রিয়ভাবে সিকিউরিটি অ্যাপ্লাই করার লজিক
+    const appIframe = document.getElementById("_vogueAppIframeContainer");
+    if (appIframe) {
+        appIframe.onload = function() {
+            try {
+                const iframeDoc = appIframe.contentDocument || appIframe.contentWindow.document;
+                applyStrictSecurity(iframeDoc);
+            } catch (err) {
+                console.log("Security active on secure layer.");
+            }
+        };
+    }
+</script>
+</body>
+</html>
